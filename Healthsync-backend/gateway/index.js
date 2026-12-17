@@ -18,46 +18,68 @@ app.use((req, res, next) => {
   next();
 });
 
+const PROXY_TIMEOUT_MS = Number(process.env.PROXY_TIMEOUT_MS || 15000);
+
+function createServiceProxy(target, extraOptions = {}) {
+  return createProxyMiddleware({
+    target,
+    changeOrigin: true,
+    proxyTimeout: PROXY_TIMEOUT_MS,
+    timeout: PROXY_TIMEOUT_MS,
+    onError(err, req, res) {
+      console.error(`[Gateway] Proxy error for ${req.method} ${req.originalUrl} -> ${target}: ${err.message}`);
+      if (!res.headersSent) {
+        const status = err.code === 'ECONNRESET' || err.code === 'ETIMEDOUT' ? 504 : 502;
+        res.status(status).json({
+          message: 'Upstream HealthSync service is unavailable or timed out.',
+          error: err.code || err.message,
+        });
+      }
+    },
+    ...extraOptions,
+  });
+}
+
 // Routing Rules
 // 1. Auth and Admin always go to User Service
-app.use('/api/auth', createProxyMiddleware({ target: USER_SERVICE_URL, changeOrigin: true }));
-app.use('/api/admin', createProxyMiddleware({ target: USER_SERVICE_URL, changeOrigin: true }));
-app.use('/api/doctor-applications', createProxyMiddleware({ target: USER_SERVICE_URL, changeOrigin: true }));
+app.use('/api/auth', createServiceProxy(USER_SERVICE_URL));
+app.use('/api/admin', createServiceProxy(USER_SERVICE_URL));
+app.use('/api/doctor-applications', createServiceProxy(USER_SERVICE_URL));
 
 // 2. Doctor specific routes routing:
 // Profile, Workers, Settings, Health Records, and Prescriptions go to User Service
-app.use('/api/doctor/profile', createProxyMiddleware({ target: USER_SERVICE_URL, changeOrigin: true }));
-app.use('/api/doctor/settings', createProxyMiddleware({ target: USER_SERVICE_URL, changeOrigin: true }));
-app.use('/api/doctor/health-records', createProxyMiddleware({ target: USER_SERVICE_URL, changeOrigin: true }));
-app.use('/api/doctor/prescriptions', createProxyMiddleware({ target: USER_SERVICE_URL, changeOrigin: true }));
+app.use('/api/doctor/profile', createServiceProxy(USER_SERVICE_URL));
+app.use('/api/doctor/settings', createServiceProxy(USER_SERVICE_URL));
+app.use('/api/doctor/health-records', createServiceProxy(USER_SERVICE_URL));
+app.use('/api/doctor/prescriptions', createServiceProxy(USER_SERVICE_URL));
+const doctorWorkersHealthProxy = createServiceProxy(HEALTH_SERVICE_URL);
+const doctorWorkersUserProxy = createServiceProxy(USER_SERVICE_URL);
 app.use('/api/doctor/workers', (req, res, next) => {
   // If the path is workers/:workerId/qr, it should go to Health Service
   if (req.path.includes('/qr')) {
-    return createProxyMiddleware({ target: HEALTH_SERVICE_URL, changeOrigin: true })(req, res, next);
+    return doctorWorkersHealthProxy(req, res, next);
   }
-  return createProxyMiddleware({ target: USER_SERVICE_URL, changeOrigin: true })(req, res, next);
+  return doctorWorkersUserProxy(req, res, next);
 });
 // Other Doctor routes (appointments, risk-prediction) go to Health Service
-app.use('/api/doctor', createProxyMiddleware({ target: HEALTH_SERVICE_URL, changeOrigin: true }));
+app.use('/api/doctor', createServiceProxy(HEALTH_SERVICE_URL));
 
 // 3. Worker specific routes routing:
 // Profiles, Settings, Health Records, and Prescriptions go to User Service
-app.use('/api/worker/profile', createProxyMiddleware({ target: USER_SERVICE_URL, changeOrigin: true }));
-app.use('/api/worker/settings', createProxyMiddleware({ target: USER_SERVICE_URL, changeOrigin: true }));
-app.use('/api/worker/healthrecords', createProxyMiddleware({ target: USER_SERVICE_URL, changeOrigin: true }));
-app.use('/api/worker/prescriptions', createProxyMiddleware({ target: USER_SERVICE_URL, changeOrigin: true }));
+app.use('/api/worker/profile', createServiceProxy(USER_SERVICE_URL));
+app.use('/api/worker/settings', createServiceProxy(USER_SERVICE_URL));
+app.use('/api/worker/healthrecords', createServiceProxy(USER_SERVICE_URL));
+app.use('/api/worker/prescriptions', createServiceProxy(USER_SERVICE_URL));
 // Other Worker routes (appointments, riskprediction, qr) go to Health Service
-app.use('/api/worker', createProxyMiddleware({ target: HEALTH_SERVICE_URL, changeOrigin: true }));
+app.use('/api/worker', createServiceProxy(HEALTH_SERVICE_URL));
 
 // 4. Public API routes (e.g., QR profile view)
-app.use('/api/public/workers', createProxyMiddleware({ target: USER_SERVICE_URL, changeOrigin: true }));
-app.use('/api/internal', createProxyMiddleware({ target: USER_SERVICE_URL, changeOrigin: true }));
-app.use('/api/public', createProxyMiddleware({ target: HEALTH_SERVICE_URL, changeOrigin: true }));
+app.use('/api/public/workers', createServiceProxy(USER_SERVICE_URL));
+app.use('/api/internal', createServiceProxy(USER_SERVICE_URL));
+app.use('/api/public', createServiceProxy(HEALTH_SERVICE_URL));
 
 // 5. ML Service routes (AI Risk Prediction)
-app.use('/api/ml', createProxyMiddleware({
-  target: ML_SERVICE_URL,
-  changeOrigin: true,
+app.use('/api/ml', createServiceProxy(ML_SERVICE_URL, {
   pathRewrite: { '^/api/ml': '' }
 }));
 

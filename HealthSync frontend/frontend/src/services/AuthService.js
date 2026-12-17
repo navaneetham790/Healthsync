@@ -1,43 +1,32 @@
 import axios from "axios";
 
 const BASE_URL = "/api/auth";
+const AUTH_TIMEOUT_MS = 8000;
 
 const AuthService = {
 
     login(data) {
-        return axios.post(`${BASE_URL}/login`, data);
+        return axios.post(`${BASE_URL}/login`, data, { timeout: AUTH_TIMEOUT_MS });
     },
 
     adminLogin(data) {
-
-        return axios.post(`${BASE_URL}/admin/login`, data);
-
+        return axios.post(`${BASE_URL}/admin/login`, data, { timeout: AUTH_TIMEOUT_MS });
     },
 
     doctorLogin(data) {
-
-        return axios.post(`${BASE_URL}/doctor/login`, data);
-
+        return axios.post(`${BASE_URL}/doctor/login`, data, { timeout: AUTH_TIMEOUT_MS });
     },
 
     workerLogin(data) {
-
-        return axios.post(`${BASE_URL}/worker/login`, data);
-
+        return axios.post(`${BASE_URL}/worker/login`, data, { timeout: AUTH_TIMEOUT_MS });
     },
 
     forgotPassword(email) {
-
-        return axios.post(`${BASE_URL}/forgot-password`, {
-
-            email
-
-        });
-
+        return axios.post(`${BASE_URL}/forgot-password`, { email }, { timeout: AUTH_TIMEOUT_MS });
     },
 
     resetPassword(token, newPassword) {
-        return axios.post(`${BASE_URL}/reset-password`, { token, newPassword });
+        return axios.post(`${BASE_URL}/reset-password`, { token, newPassword }, { timeout: AUTH_TIMEOUT_MS });
     },
 
     sendEmailOtp(email) {

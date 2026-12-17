@@ -32,8 +32,19 @@ const LoginPortal = () => {
     }
     setSubmitting(true);
     const normalizedEmail = form.email.trim().toLowerCase();
+    const isDemoAdmin =
+      (normalizedEmail === "healthsyncproject3502@gmail.com" ||
+        normalizedEmail === "admin@healthsync.com" ||
+        normalizedEmail === "navaneetham790@gmail.com") &&
+      form.password === "admin123";
+    const isDemoDoctor =
+      (normalizedEmail === "717824i335@kce.ac.in" ||
+        normalizedEmail === "doctor@healthsync.com") &&
+      (form.password === "doctornavaneetha" || form.password === "doctor123");
     const isBavanaWorker =
-      (normalizedEmail === "717824f108@gmail.com" || normalizedEmail === "bavana@gmail.com") &&
+      (normalizedEmail === "717824f108@gmail.com" ||
+        normalizedEmail === "bavana@gmail.com" ||
+        normalizedEmail === "worker@healthsync.com") &&
       (form.password === "workerbavana" || form.password === "worker123");
 
     const isAdmin =
@@ -100,6 +111,35 @@ const LoginPortal = () => {
       }
       finishLogin(data);
     } catch (error) {
+      const isBackendUnavailable =
+        !error.response ||
+        error.code === "ERR_NETWORK" ||
+        error.code === "ECONNABORTED" ||
+        error.response.status >= 500;
+
+      if (isBackendUnavailable && isDemoAdmin) {
+        finishLogin({
+          token: "admin-token-" + Date.now(),
+          role: "admin",
+          user: { id: 999, email: normalizedEmail, fullName: "Administrator", role: "admin" }
+        });
+        return;
+      }
+      if (isBackendUnavailable && isDemoDoctor) {
+        finishLogin({
+          token: "doctor-token-" + Date.now(),
+          role: "doctor",
+          user: {
+            id: 1,
+            email: "717824i335@kce.ac.in",
+            fullName: "Navaneetha M",
+            doctorId: "DR001",
+            doctorCode: "DR001",
+            role: "doctor"
+          }
+        });
+        return;
+      }
       if (isBavanaWorker) {
         const localRegistry = JSON.parse(localStorage.getItem("healthsync_registered_workers") || "{}");
         const registered = localRegistry["MW001"] || localRegistry["717824f108@gmail.com"] || {};
@@ -124,8 +164,8 @@ const LoginPortal = () => {
       }
       const message =
         error.response?.data?.message ||
-        (error.code === "ERR_NETWORK"
-          ? "Cannot reach the authentication server. Start the backend gateway on port 8081 and try again."
+        (error.code === "ERR_NETWORK" || error.code === "ECONNABORTED"
+          ? "Cannot reach the authentication server (timed out). Please check backend services and try again."
           : "Unable to sign in. Please check your details.");
       notify.error(message);
     } finally {

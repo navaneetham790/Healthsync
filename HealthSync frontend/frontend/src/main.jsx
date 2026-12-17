@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import axios from "axios";
 const isLocal = typeof window !== "undefined" && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
 axios.defaults.baseURL = isLocal ? "" : (import.meta.env.VITE_API_BASE_URL || "https://healthsync-gateway.onrender.com");
+axios.defaults.timeout = 15000;
 
 import App from "./App.jsx";
 import "./App.css";
