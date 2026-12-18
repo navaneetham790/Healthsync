@@ -48,7 +48,8 @@ function GenerateQR() {
   };
 
   // When worker ID changes: auto-fill name if known, but DO NOT show QR or "already exists" until clicking Generate
-  const handleIdChange = (newId) => {
+  const handleIdChange = (rawId) => {
+    const newId = rawId.toUpperCase();
     setWorker((prev) => {
       const match = workersList.find(
         (item) =>
@@ -57,7 +58,7 @@ function GenerateQR() {
       );
       return {
         id: newId,
-        name: match ? match.fullName.trim() : prev.name
+        name: match ? match.fullName.trim() : (newId.trim() ? prev.name : "")
       };
     });
     // Clear preview and status so nothing shows before clicking Generate
@@ -157,11 +158,19 @@ function GenerateQR() {
             <input
               id="worker-id"
               type="text"
+              list="qr-worker-ids"
               value={worker.id}
               onChange={(e) => handleIdChange(e.target.value)}
               placeholder="Enter Worker ID (e.g. MW001)"
               required
             />
+            <datalist id="qr-worker-ids">
+              {workersList.map((item) => (
+                <option key={item.workerCode || item.id} value={item.workerCode}>
+                  {item.fullName}
+                </option>
+              ))}
+            </datalist>
           </div>
 
           <div className="doctor-form-group">
