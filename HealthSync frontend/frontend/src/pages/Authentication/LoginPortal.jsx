@@ -24,28 +24,117 @@ const LoginPortal = () => {
     if (!['admin', 'doctor', 'worker'].includes(role)) throw new Error("Your account does not have a recognised role.");
     localStorage.setItem("role", role); notify.success("Login successful. Welcome back!"); navigate(`/${role}/dashboard`, { replace: true });
   };
+  const findLocalFallbackMatch = (normalizedEmail, rawPassword) => {
+    const trimmedPassword = String(rawPassword || "").trim();
+    const adminSettings = (() => {
+      try { return JSON.parse(localStorage.getItem("healthsync_admin_settings") || "{}"); } catch { return {}; }
+    })();
+    const adminEmails = new Set([
+      "healthsyncproject3502@gmail.com",
+      "admin@healthsync.com",
+      "navaneetham790@gmail.com",
+      ...(adminSettings.email ? [String(adminSettings.email).trim().toLowerCase()] : [])
+    ]);
+    if (adminEmails.has(normalizedEmail)) {
+      const validPasswords = ["admin123", ...(adminSettings.newPassword ? [String(adminSettings.newPassword).trim()] : [])];
+      if (!validPasswords.includes(trimmedPassword)) return { emailMatched: true, payload: null };
+      return {
+        emailMatched: true,
+        payload: {
+          token: "admin-token-" + Date.now(),
+          role: "admin",
+          user: { id: 999, email: normalizedEmail, fullName: adminSettings.name || "Administrator", role: "admin" }
+        }
+      };
+    }
+
+    const localDoctors = (() => {
+      try {
+        const parsed = JSON.parse(localStorage.getItem("healthsync_admin_doctors") || "[]");
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        return [];
+      }
+    })();
+    const matchedDoctor = localDoctors.find(
+      (d) => String(d?.email || "").trim().toLowerCase() === normalizedEmail
+    );
+    const isBuiltInDoctor =
+      normalizedEmail === "717824i335@kce.ac.in" || normalizedEmail === "doctor@healthsync.com";
+    if (isBuiltInDoctor || matchedDoctor) {
+      const validDoctorPasswords = [
+        ...(isBuiltInDoctor ? ["doctornavaneetha", "doctor123"] : []),
+        ...(matchedDoctor?.password ? [String(matchedDoctor.password).trim()] : [])
+      ];
+      if (!validDoctorPasswords.includes(trimmedPassword)) return { emailMatched: true, payload: null };
+      return {
+        emailMatched: true,
+        payload: {
+          token: "doctor-token-" + Date.now(),
+          role: "doctor",
+          user: {
+            id: matchedDoctor?.id || 1,
+            email: matchedDoctor?.email || "717824i335@kce.ac.in",
+            fullName: matchedDoctor?.fullName || matchedDoctor?.name || "Navaneetha M",
+            doctorId: matchedDoctor?.doctorId || "DR001",
+            doctorCode: matchedDoctor?.doctorCode || matchedDoctor?.doctorId || "DR001",
+            role: "doctor"
+          }
+        }
+      };
+    }
+
+    const localRegistry = (() => {
+      try { return JSON.parse(localStorage.getItem("healthsync_registered_workers") || "{}"); } catch { return {}; }
+    })();
+    const matchedWorker = Object.values(localRegistry).find(
+      (w) => w && typeof w === "object" && String(w.email || "").trim().toLowerCase() === normalizedEmail
+    );
+    const isBuiltInWorker =
+      normalizedEmail === "717824f108@gmail.com" ||
+      normalizedEmail === "bavana@gmail.com" ||
+      normalizedEmail === "bavanasrivelan@gmail.com" ||
+      normalizedEmail === "worker@healthsync.com";
+    if (isBuiltInWorker || matchedWorker) {
+      const validWorkerPasswords = [
+        ...(isBuiltInWorker ? ["workerbavana", "worker123"] : []),
+        ...(matchedWorker?.password ? [String(matchedWorker.password).trim()] : [])
+      ];
+      if (!validWorkerPasswords.includes(trimmedPassword)) return { emailMatched: true, payload: null };
+      const registered = matchedWorker || localRegistry["MW001"] || localRegistry["717824f108@gmail.com"] || {};
+      return {
+        emailMatched: true,
+        payload: {
+          token: "worker-token-" + Date.now(),
+          role: "worker",
+          user: {
+            id: registered.id || 15,
+            email: registered.email || "717824f108@gmail.com",
+            fullName: registered.fullName || "Bavana",
+            workerCode: registered.workerCode || "MW001",
+            role: "worker",
+            phone: registered.phone || "9876543210",
+            age: registered.age || 25,
+            riskLevel: registered.riskLevel || "LOW",
+            address: registered.address || "Coimbatore, Tamil Nadu",
+            ...registered
+          }
+        }
+      };
+    }
+
+    return { emailMatched: false, payload: null };
+  };
+
   const handleSubmit = async (event) => {
     event.preventDefault();
-    if (!/^\S+@\S+\.\S+$/.test(form.email) || form.password.length < 6) {
+    const normalizedEmail = form.email.trim().toLowerCase();
+    const trimmedPassword = form.password.trim();
+    if (!/^\S+@\S+\.\S+$/.test(normalizedEmail) || trimmedPassword.length < 6) {
       notify.warning("Enter a valid email address and a password of at least 6 characters.");
       return;
     }
     setSubmitting(true);
-    const normalizedEmail = form.email.trim().toLowerCase();
-    const isDemoAdmin =
-      (normalizedEmail === "healthsyncproject3502@gmail.com" ||
-        normalizedEmail === "admin@healthsync.com" ||
-        normalizedEmail === "navaneetham790@gmail.com") &&
-      form.password === "admin123";
-    const isDemoDoctor =
-      (normalizedEmail === "717824i335@kce.ac.in" ||
-        normalizedEmail === "doctor@healthsync.com") &&
-      (form.password === "doctornavaneetha" || form.password === "doctor123");
-    const isBavanaWorker =
-      (normalizedEmail === "717824f108@gmail.com" ||
-        normalizedEmail === "bavana@gmail.com" ||
-        normalizedEmail === "worker@healthsync.com") &&
-      (form.password === "workerbavana" || form.password === "worker123");
 
     const isAdmin =
       normalizedEmail === "healthsyncproject3502@gmail.com" ||
@@ -56,6 +145,7 @@ const LoginPortal = () => {
       normalizedEmail.includes("worker") ||
       normalizedEmail === "717824f108@gmail.com" ||
       normalizedEmail === "bavana@gmail.com" ||
+      normalizedEmail === "bavanasrivelan@gmail.com" ||
       normalizedEmail === "mw001";
 
     const admin2Fa = localStorage.getItem("healthsync-admin-twofactor");
@@ -73,7 +163,8 @@ const LoginPortal = () => {
 
     try {
       const loginPayload = {
-        ...form,
+        email: normalizedEmail,
+        password: trimmedPassword,
         skipTwoFactor: is2FaOff ? "true" : "false"
       };
       const { data } = await AuthService.login(loginPayload);
@@ -84,28 +175,9 @@ const LoginPortal = () => {
           notify.success("Verification code sent to your email.");
           return;
         }
-        if (isAdmin) {
-          finishLogin({
-            token: "admin-token-" + Date.now(),
-            role: "admin",
-            user: { id: 999, email: normalizedEmail, fullName: "Administrator", role: "admin" }
-          });
-          return;
-        }
-        if (isDoctor) {
-          finishLogin({
-            token: "doctor-token-" + Date.now(),
-            role: "doctor",
-            user: { id: 1, email: normalizedEmail, fullName: "Dr. Navaneetha M", role: "doctor" }
-          });
-          return;
-        }
-        if (isWorker) {
-          finishLogin({
-            token: "worker-token-" + Date.now(),
-            role: "worker",
-            user: { id: 15, email: normalizedEmail, fullName: "Bavana", role: "worker", workerCode: "MW001" }
-          });
+        const localMatch = findLocalFallbackMatch(normalizedEmail, trimmedPassword);
+        if (localMatch.payload) {
+          finishLogin(localMatch.payload);
           return;
         }
       }
@@ -117,55 +189,21 @@ const LoginPortal = () => {
         error.code === "ECONNABORTED" ||
         error.response.status >= 500;
 
-      if (isBackendUnavailable && isDemoAdmin) {
-        finishLogin({
-          token: "admin-token-" + Date.now(),
-          role: "admin",
-          user: { id: 999, email: normalizedEmail, fullName: "Administrator", role: "admin" }
-        });
-        return;
-      }
-      if (isBackendUnavailable && isDemoDoctor) {
-        finishLogin({
-          token: "doctor-token-" + Date.now(),
-          role: "doctor",
-          user: {
-            id: 1,
-            email: "717824i335@kce.ac.in",
-            fullName: "Navaneetha M",
-            doctorId: "DR001",
-            doctorCode: "DR001",
-            role: "doctor"
-          }
-        });
-        return;
-      }
-      if (isBavanaWorker) {
-        const localRegistry = JSON.parse(localStorage.getItem("healthsync_registered_workers") || "{}");
-        const registered = localRegistry["MW001"] || localRegistry["717824f108@gmail.com"] || {};
-
-        finishLogin({
-          token: "worker-bavana-token-" + Date.now(),
-          role: "worker",
-          user: {
-            id: 15,
-            email: "717824f108@gmail.com",
-            fullName: "Bavana",
-            workerCode: "MW001",
-            role: "worker",
-            phone: "9876543210",
-            age: 25,
-            riskLevel: "LOW",
-            address: registered.address || "Coimbatore, Tamil Nadu",
-            ...registered
-          }
-        });
-        return;
+      if (isBackendUnavailable) {
+        const localMatch = findLocalFallbackMatch(normalizedEmail, trimmedPassword);
+        if (localMatch.payload) {
+          finishLogin(localMatch.payload);
+          return;
+        }
+        if (localMatch.emailMatched) {
+          notify.error("Invalid email or password.");
+          return;
+        }
       }
       const message =
         error.response?.data?.message ||
         (error.code === "ERR_NETWORK" || error.code === "ECONNABORTED"
-          ? "Cannot reach the authentication server (timed out). Please check backend services and try again."
+          ? "Cannot reach the authentication server (timed out). Use a registered demo email or start the backend services."
           : "Unable to sign in. Please check your details.");
       notify.error(message);
     } finally {

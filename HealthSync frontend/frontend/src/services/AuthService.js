@@ -1,7 +1,7 @@
 import axios from "axios";
 
 const BASE_URL = "/api/auth";
-const AUTH_TIMEOUT_MS = 8000;
+const AUTH_TIMEOUT_MS = 4500;
 
 const AuthService = {
 
